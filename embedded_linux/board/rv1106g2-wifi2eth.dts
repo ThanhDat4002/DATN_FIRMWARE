@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Device Tree for DATN WiFi-to-Ethernet Converter PCB
+ * Target SoC : Rockchip RV1106G2 (128 MB DDR3L, QFN128)
+ * Storage    : Winbond W25N02KVZEIR (256 MB SPI NAND on FSPI / &sfc)
+ * WiFi 6     : BL-M8800DS2 (AIC8800D80) on SDMMC1_M0 (&sdio), 1.8V IO, 4-bit
+ *              WL_PWR (WL_REG_ON) = GPIO3_C4 (U2 pin 2), in-band SDIO IRQ
+ * Ethernet   : HR911105A 10/100 Mbps via integrated FEPHY (&gmac)
+ * Button/LED : SW3 = GPIO3_A3 (Active LOW), ETH_LED0 = GPIO3_A4 (Active HIGH),
+ *              ETH_LED1 = GPIO3_A5 (Active HIGH) -> &sdmmc (SDMMC0) DISABLED
+ * Debug UART : J1 on UART2_M1 (GPIO1_B2 TX, GPIO1_B3 RX, 115200 8N1)
+ *
+ * Verified against /mnt/DATN/docs/Wifi6(1).NET & /mnt/DATN/docs/RV1106G3.pdf
+ */
+
+/dts-v1/;
+
+#include "rv1106.dtsi"
+
+/ {
+	model = "DATN RV1106G2 WiFi-to-Ethernet Converter";
+	compatible = "datn,rv1106g2-wifi2eth", "rockchip,rv1106g2", "rockchip,rv1106";
+
+	chosen {
+		bootargs = "earlycon=uart8250,mmio32,0xff4c0000 console=ttyFIQ0 rootwait coherent_pool=0";
+	};
+
+	restart-poweroff {
+		compatible = "restart-poweroff";
+	};
+
+	/* Fixed PCB power rails (U7 TMI7003C + U8 SY8088AAC) */
+	vcc_1v8: vcc-1v8 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_1v8";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+	};
+
+	vcc_3v3: vcc-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_3v3";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+	};
+
+	/* Fixed VDD_0V9 (U8 SY8088AAC, verified on RV1106G2 PCB = 0.902 V) */
+	vdd_arm: vdd-arm {
+		compatible = "regulator-fixed";
+		regulator-name = "vdd_arm";
+		regulator-min-microvolt = <900000>;
+		regulator-max-microvolt = <900000>;
+		regulator-init-microvolt = <900000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	/*
+	 * BL-M8800DS2 (AIC8800D80) power-on sequence:
+	 * WL_PWR (U3 pin 12) -> R21 (1K) -> GPIO3_C4 (U2 pin 2), pull-up R24 (10K) to VCC_1V8.
+	 * Active HIGH to enable WiFi => reset-gpios is GPIO_ACTIVE_LOW.
+	 */
+	sdio_pwrseq: sdio-pwrseq {
+		compatible = "mmc-pwrseq-simple";
+		pinctrl-names = "default";
+		pinctrl-0 = <&wifi_reg_on>;
+		post-power-on-delay-ms = <200>;
+		reset-gpios = <&gpio3 RK_PC4 GPIO_ACTIVE_LOW>;
+	};
+};
+
+/********** CPU & SYSTEM **********/
+&cpu0 {
+	cpu-supply = <&vdd_arm>;
+};
+
+/*
+ * Keep OPPs <= 1200 MHz (0.85 V nominal, 50 mV safety margin under fixed 0.902 V VDD_0V9).
+ * Disable OPPs >= 1296 MHz to eliminate cpufreq _set_opp_voltage (-22) warnings.
+ */
+&cpu0_opp_table {
+	opp-1296000000 {
+		status = "disabled";
+	};
+	opp-1416000000 {
+		status = "disabled";
+	};
+	opp-1512000000 {
+		status = "disabled";
+	};
+	opp-1608000000 {
+		status = "disabled";
+	};
+};
+
+&fiq_debugger {
+	rockchip,irq-mode-enable = <1>;
+	status = "okay";
+};
+
+&saradc {
+	status = "okay";
+	vref-supply = <&vcc_1v8>;
+};
+
+&tsadc {
+	status = "okay";
+};
+
+&rng {
+	status = "okay";
+};
+
+&rtc {
+	status = "okay";
+};
+
+/********** SPI NAND FLASH (W25N02KVZEIR, 256 MB) **********/
+&sfc {
+	status = "okay";
+	flash@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		spi-max-frequency = <75000000>;
+		spi-rx-bus-width = <4>;
+		spi-tx-bus-width = <1>;
+	};
+};
+
+/********** SDMMC0 DISABLED (PINS USED BY SW3 & RJ45 LEDs) **********/
+/*
+ * CRITICAL: SW3 (GPIO3_A3), ETH_LED0 (GPIO3_A4), ETH_LED1 (GPIO3_A5)
+ * share SDMMC0 pins on RV1106. Keep &sdmmc disabled so userspace owns them.
+ */
+&sdmmc {
+	status = "disabled";
+};
+
+/********** SDIO WIFI 6 (BL-M8800DS2 / AIC8800D80 ON SDMMC1_M0) **********/
+/*
+ * SDMMC1_M0 pins: GPIO2_A0..A5 (U2 pins 109..114), GPIO5_VCC = VCC_1V8 (1.8V).
+ * Pull-ups R26..R31 tied to VCC_1V8. In-band SDIO IRQ (no WL_HOST_WAKE wired).
+ * Internal LPO used (no external 32.768 kHz clock wired).
+ */
+&sdio {
+	max-frequency = <150000000>;
+	no-sd;
+	no-mmc;
+	bus-width = <4>;
+	cap-sd-highspeed;
+	cap-sdio-irq;
+	keep-power-in-suspend;
+	mmc-pwrseq = <&sdio_pwrseq>;
+	non-removable;
+	supports-sdio;
+	sd-uhs-sdr25;
+	sd-uhs-sdr50;
+	sd-uhs-sdr104;
+	vmmc-supply = <&vcc_3v3>;
+	vqmmc-supply = <&vcc_1v8>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&sdmmc1m0_cmd &sdmmc1m0_clk &sdmmc1m0_bus4>;
+	status = "okay";
+};
+
+/********** ETHERNET 10/100 (HR911105A ON INTEGRATED FEPHY) **********/
+&gmac {
+	status = "okay";
+};
+
+&rmii_phy {
+	bgs,increment = <0>;
+};
+
+/********** USB-C (U4, PERIPHERAL / DEBUG / RECOVERY) **********/
+&u2phy {
+	status = "okay";
+};
+
+&u2phy_otg {
+	rockchip,dis-u2-susphy;
+	status = "okay";
+};
+
+&usbdrd {
+	status = "okay";
+};
+
+&usbdrd_dwc3 {
+	extcon = <&u2phy>;
+	dr_mode = "peripheral";
+	status = "okay";
+};
+
+/********** DISABLED PERIPHERALS (SAVE RAM ON 128 MB RV1106G2) **********/
+/* Bluetooth UART0_M1 intentionally disabled per D-012 */
+&uart0 {
+	status = "disabled";
+};
+
+&npu {
+	status = "disabled";
+};
+
+&rkisp {
+	status = "disabled";
+};
+
+&rkcif {
+	status = "disabled";
+};
+
+&rkvenc {
+	status = "disabled";
+};
+
+&rga2 {
+	status = "disabled";
+};
+
+&i2s0_8ch {
+	status = "disabled";
+};
+
+&acodec {
+	status = "disabled";
+};
+
+/********** PINCTRL **********/
+&pinctrl {
+	sdio-pwrseq {
+		wifi_reg_on: wifi-reg-on {
+			rockchip,pins = <3 RK_PC4 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
+	datn-gpio {
+		sw3_btn_pin: sw3-btn-pin {
+			rockchip,pins = <3 RK_PA3 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+		eth_led0_pin: eth-led0-pin {
+			rockchip,pins = <3 RK_PA4 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+		eth_led1_pin: eth-led1-pin {
+			rockchip,pins = <3 RK_PA5 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+};

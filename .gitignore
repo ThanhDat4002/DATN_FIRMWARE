@@ -1,0 +1,43 @@
+# Compiled build outputs & runtime state
+build/
+build_arm/
+.runtime/
+mock_hardware/
+tests/
+*.o
+*.a
+*.so
+*.ko
+
+# External repositories & large generated embedded Linux trees
+embedded_linux/sdk/
+embedded_linux/drivers/
+embedded_linux/build/
+embedded_linux/images/
+
+# Generated / staged files copied into rootfs_overlay by pack_overlay.sh & build_kernel_wifi.sh
+embedded_linux/rootfs_overlay/usr/bin/datn_app
+embedded_linux/rootfs_overlay/usr/bin/network_sharing.sh
+embedded_linux/rootfs_overlay/usr/share/datn/static/
+embedded_linux/rootfs_overlay/lib/modules/
+embedded_linux/rootfs_overlay/lib/firmware/
+
+# Documentation & non-README markdown files (kept locally only)
+docs/
+*.md
+!/README.md
+
+# Temporary UART / serial capture logs & editor files
+minicom*.log
+minicom.cap
+vong*.log
+uart_boot*.log
+*.log
+*.swp
+*.swo
+*~
+
+# Partition / OS system directories
+lost+found/
+.Trash-*/
+.DS_Store

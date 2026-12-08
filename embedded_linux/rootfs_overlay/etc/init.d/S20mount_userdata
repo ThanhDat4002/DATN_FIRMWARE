@@ -1,0 +1,26 @@
+#!/bin/sh
+# Mount SPI NAND UBIFS userdata partition (/userdata) for persistent wifi_config.json
+
+case "$1" in
+    start)
+        mkdir -p /userdata
+        if ! grep -q " /userdata " /proc/mounts 2>/dev/null; then
+            MTD_DEV="$(awk -F: '/"userdata"/ {print $1}' /proc/mtd 2>/dev/null || true)"
+            if [ -n "$MTD_DEV" ]; then
+                MTD_NUM="${MTD_DEV#mtd}"
+                ubiattach -m "$MTD_NUM" -d 1 2>/dev/null || true
+                if [ -e /dev/ubi1_0 ]; then
+                    mount -t ubifs /dev/ubi1_0 /userdata 2>/dev/null || true
+                fi
+            fi
+        fi
+        ;;
+    stop)
+        umount /userdata 2>/dev/null || true
+        ;;
+    *)
+        echo "Usage: $0 {start|stop}"
+        exit 1
+        ;;
+esac
+exit 0

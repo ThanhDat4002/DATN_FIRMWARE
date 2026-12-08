@@ -1,0 +1,42 @@
+#!/bin/sh
+# SysV init script draft for Buildroot target (RV1106G2) — T5 preparation.
+# Will be verified after SDK/Buildroot image build and tested on target in T6.
+
+DAEMON="/usr/bin/datn_app"
+PIDFILE="/var/run/datn_app.pid"
+CONFIG_FILE="/etc/datn/app_config.json"
+WIFI_CFG_FILE="/userdata/wifi_config.json"
+STATIC_DIR="/usr/share/datn/static"
+LOG_FILE="/var/log/datn_app.log"
+
+case "$1" in
+  start)
+    echo "Starting datn_app..."
+    if [ ! -x "$DAEMON" ]; then
+      echo "ERROR: $DAEMON not found"
+      exit 1
+    fi
+    mkdir -p /userdata /var/log
+    ARGS="--mode hardware --web-host 0.0.0.0 --web-port 80 --web-static-dir $STATIC_DIR --wifi-config-file $WIFI_CFG_FILE --log-file $LOG_FILE"
+    if [ -f "$CONFIG_FILE" ]; then
+      ARGS="--config $CONFIG_FILE $ARGS"
+    fi
+    start-stop-daemon -S -b -m -p "$PIDFILE" -x "$DAEMON" -- $ARGS
+    ;;
+  stop)
+    echo "Stopping datn_app..."
+    start-stop-daemon -K -p "$PIDFILE" -s TERM
+    rm -f "$PIDFILE"
+    ;;
+  restart)
+    "$0" stop
+    sleep 1
+    "$0" start
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|restart}"
+    exit 1
+    ;;
+esac
+
+exit 0

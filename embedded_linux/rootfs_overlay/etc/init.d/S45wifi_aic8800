@@ -1,0 +1,47 @@
+#!/bin/sh
+# Load BL-M8800DS2 (AIC8800D80) SDIO WiFi 6 kernel modules on RV1106G2
+
+MOD_DIR="/lib/modules/5.10.160/extra"
+FW_DIR="/lib/firmware/aic8800D80"
+
+case "$1" in
+    start)
+        echo "Starting AIC8800D80 SDIO WiFi driver..."
+        if [ ! -f "$MOD_DIR/aic8800_bsp.ko" ] || [ ! -f "$MOD_DIR/aic8800_fdrv.ko" ]; then
+            echo "ERROR: AIC8800 kernel modules not found in $MOD_DIR" >&2
+            exit 1
+        fi
+        # Keep console clean (errors/warnings only) so UART login is never drowned by driver trace logs
+        dmesg -n 4 2>/dev/null || true
+        insmod "$MOD_DIR/aic8800_bsp.ko" aic_fw_path="$FW_DIR" || exit 1
+        insmod "$MOD_DIR/aic8800_fdrv.ko" aicwf_dbg_level=1 || exit 1
+
+        # Wait briefly for wlan0 interface to appear before S99datn starts
+        WAIT_COUNT=0
+        while [ ! -d /sys/class/net/wlan0 ] && [ "$WAIT_COUNT" -lt 20 ]; do
+            usleep 500000 2>/dev/null || sleep 1
+            WAIT_COUNT=$((WAIT_COUNT + 1))
+        done
+        if [ -d /sys/class/net/wlan0 ]; then
+            echo "AIC8800D80 ready: wlan0 detected."
+        else
+            echo "WARNING: wlan0 did not appear within timeout; continuing boot." >&2
+        fi
+        ;;
+    stop)
+        echo "Stopping AIC8800D80 SDIO WiFi driver..."
+        rmmod aic8800_fdrv 2>/dev/null || true
+        rmmod aic8800_bsp 2>/dev/null || true
+        ;;
+    restart|reload)
+        "$0" stop
+        sleep 1
+        "$0" start
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart}"
+        exit 1
+        ;;
+esac
+
+exit 0

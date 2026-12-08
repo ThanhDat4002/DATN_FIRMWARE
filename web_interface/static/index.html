@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wi-Fi — Cấu hình WiFi sang Ethernet</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="ios-page">
+    <header class="ios-nav">
+      <div class="nav-left">
+        <span class="device-tag">RV1106G2</span>
+      </div>
+      <h1 class="nav-title">Wi-Fi</h1>
+      <div class="nav-right">
+        <button type="button" id="btn-rescan" class="nav-action">Quét lại</button>
+      </div>
+    </header>
+
+    <main class="ios-content">
+      <div id="feedback-box" class="banner hidden" role="status" aria-live="polite"></div>
+
+      <div id="last-error-box" class="banner banner-error hidden" role="alert">
+        <strong>Lỗi kết nối gần nhất:</strong> <span id="last-error-text"></span>
+      </div>
+
+      <!-- Thẻ Wi-Fi & trạng thái thiết bị kiểu iOS -->
+      <section class="ios-group" aria-label="Cấu hình WiFi">
+        <div class="ios-row ios-row-static">
+          <div class="row-main">
+            <span class="row-title">Wi-Fi</span>
+            <span class="row-sub">Cấu hình WiFi sang Ethernet</span>
+          </div>
+          <span id="state-badge" class="state-pill">Đang cấu hình</span>
+        </div>
+
+        <div id="current-network-row" class="ios-row hidden">
+          <div class="row-check" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="18" height="18" fill="none">
+              <path d="M4 10.5L8 14.5L16 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="row-main" id="current-network-tap">
+            <span id="current-ssid" class="row-title">—</span>
+            <span id="current-meta" class="row-sub">—</span>
+          </div>
+          <div class="row-trailing">
+            <span id="current-lock" class="icon-lock" aria-hidden="true"></span>
+            <span id="current-signal" class="icon-wifi" aria-hidden="true"></span>
+            <button type="button" id="btn-current-info" class="btn-info" aria-label="Xem thông tin mạng hiện tại">i</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Mạng của tôi (mạng đã lưu trên thiết bị - 1 profile theo D-012) -->
+      <section id="my-networks-section" class="ios-section hidden" aria-label="Mạng của tôi">
+        <h2 class="section-header">MẠNG CỦA TÔI</h2>
+        <ul id="my-network-list" class="ios-group ios-list"></ul>
+      </section>
+
+      <!-- Mạng khác (danh sách quét xung quanh + Khác... để nhập mạng ẩn) -->
+      <section class="ios-section" aria-label="Mạng khác">
+        <h2 class="section-header">MẠNG KHÁC</h2>
+        <ul id="network-list" class="ios-group ios-list" aria-live="polite">
+          <li class="ios-row ios-row-muted">Đang quét danh sách Wi-Fi...</li>
+        </ul>
+      </section>
+
+      <!-- Hành động bên ngoài: Xóa cấu hình WiFi đã lưu như hiện tại -->
+      <section id="clear-config-section" class="ios-section hidden" aria-label="Quản lý cấu hình đã lưu">
+        <div class="ios-group">
+          <button type="button" id="btn-clear-config" class="ios-action-row ios-danger">
+            Xóa cấu hình WiFi đã lưu
+          </button>
+        </div>
+        <p class="section-footnote">
+          Xóa cấu hình sẽ đưa thiết bị về trạng thái ban đầu (không tự kết nối lại sau khi khởi động).
+        </p>
+      </section>
+
+      <footer class="ios-footer">
+        <p>Trang cấu hình nội bộ • Chỉ hoạt động khi thiết bị ở chế độ Cấu hình.</p>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Modal kết nối mạng / Nhập mạng ẩn -->
+  <div id="connect-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="connect-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <button type="button" id="btn-connect-cancel" class="modal-nav-btn">Hủy</button>
+        <h2 id="connect-modal-title" class="modal-title">Kết nối Wi-Fi</h2>
+        <button type="button" id="btn-connect-header-submit" class="modal-nav-btn modal-nav-primary">Kết nối</button>
+      </div>
+
+      <form id="wifi-form" class="modal-body" novalidate>
+        <p id="connect-modal-subtitle" class="modal-subtitle">Nhập mật khẩu để kết nối mạng Wi-Fi.</p>
+
+        <div class="ios-group form-group-card">
+          <div class="form-row">
+            <label for="ssid-input" class="form-label">Tên mạng</label>
+            <input
+              id="ssid-input"
+              name="ssid"
+              type="text"
+              maxlength="32"
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
+              placeholder="Nhập tên mạng (SSID)"
+              required
+            >
+          </div>
+          <div class="form-row">
+            <label for="password-input" class="form-label">Mật khẩu</label>
+            <div class="password-wrap">
+              <input
+                id="password-input"
+                name="password"
+                type="password"
+                maxlength="63"
+                autocomplete="off"
+                placeholder="8–63 ký tự (trống nếu mạng mở)"
+              >
+              <button
+                type="button"
+                id="btn-toggle-password"
+                class="btn-inline-toggle"
+                aria-pressed="false"
+              >
+                Hiện
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <p id="password-hint" class="section-footnote">
+          Mạng có khóa yêu cầu mật khẩu từ 8 đến 63 ký tự. Hỗ trợ nhập mạng ẩn thủ công.
+        </p>
+
+        <div id="modal-error-box" class="banner banner-error hidden" role="alert"></div>
+
+        <button type="submit" id="btn-connect" class="btn-ios-primary">
+          Kết nối WiFi
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal chi tiết mạng khi bấm nút (i) -->
+  <div id="info-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <span class="modal-nav-spacer"></span>
+        <h2 id="info-modal-title" class="modal-title">Chi tiết mạng</h2>
+        <button type="button" id="btn-info-close" class="modal-nav-btn modal-nav-primary">Xong</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="ios-group">
+          <div class="detail-row">
+            <span class="detail-label">Tên mạng (SSID)</span>
+            <span id="detail-ssid" class="detail-value">—</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Chuẩn Wi-Fi</span>
+            <span id="detail-standard" class="detail-value">—</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Băng tần &amp; Tần số</span>
+            <span id="detail-frequency" class="detail-value">—</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Tốc độ mạng</span>
+            <span id="detail-speed" class="detail-value">—</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Cường độ sóng</span>
+            <span id="detail-signal" class="detail-value">—</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Bảo mật</span>
+            <span id="detail-security" class="detail-value">—</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Địa chỉ IP</span>
+            <span id="detail-ip" class="detail-value">—</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Mật khẩu</span>
+            <div class="detail-password-box">
+              <span id="detail-password-value" class="detail-value detail-mono">Chưa lưu</span>
+              <button type="button" id="btn-reveal-saved-password" class="btn-inline-toggle hidden">
+                Xem
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="info-modal-feedback" class="banner hidden" role="status"></div>
+
+        <div class="ios-group modal-actions-group">
+          <button type="button" id="btn-info-connect" class="ios-action-row ios-primary">
+            Kết nối mạng này
+          </button>
+          <button type="button" id="btn-info-disconnect" class="ios-action-row ios-danger hidden">
+            Hủy kết nối
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nhãn ẩn cho truy cập nhanh Nhập mạng ẩn -->
+  <span class="sr-only">Nhập mạng ẩn</span>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
